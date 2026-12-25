@@ -1,0 +1,5 @@
+trace,policy,capacity,requests,hits,hit_ratio
+miss_heavy,lru,262144,8388608,5568229,0.663785
+miss_heavy,s3fifo,262144,8388608,6156527,0.733915
+read_heavy,lru,262144,8388608,7173855,0.855190
+read_heavy,s3fifo,262144,8388608,7405101,0.882757

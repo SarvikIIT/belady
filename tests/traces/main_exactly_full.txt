@@ -1,0 +1,35 @@
+# At capacity 10, M reaches exactly 90% here: the boundary between "full" and "not full".
+# Random traces almost never show the difference. This one does: the last request is a miss only
+# if "M is full" means at least 90%, not more than 90%.
+# 1 to 10 fill the cache, all in S
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+# two hits each for 1 to 9, enough to be promoted
+1
+1
+2
+2
+3
+3
+4
+4
+5
+5
+6
+6
+7
+7
+8
+8
+9
+9
+11  # 1 to 9 move to M. The ninth fills it, so evictM evicts 1. Then 10 goes from S to G
+1   # miss

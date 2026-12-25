@@ -1,0 +1,135 @@
+--- a/cache/cache_test.cc
++++ b/cache/cache_test.cc
+@@ -113,8 +113,9 @@
+   // int keys.
+   // Currently, HyperClockCache requires keys to be 16B long, whereas
+   // LRUCache doesn't, so the encoding depends on the cache type.
++  // belady's cache wants 16 bytes as well.
+   std::string EncodeKey(int k) {
+-    if (IsHyperClock()) {
++    if (IsHyperClock() || GetParam() == kBeladyAsLRU) {
+       return EncodeKey16Bytes(k);
+     } else {
+       return EncodeKey32Bits(k);
+@@ -122,7 +123,7 @@
+   }
+ 
+   int DecodeKey(const Slice& k) {
+-    if (IsHyperClock()) {
++    if (IsHyperClock() || GetParam() == kBeladyAsLRU) {
+       return DecodeKey16Bytes(k);
+     } else {
+       return DecodeKey32Bits(k);
+@@ -913,27 +914,31 @@
+ }
+ 
+ TEST_P(CacheTest, DefaultShardBits) {
++  if (GetParam() == kBeladyAsLRU || GetParam() == kBeladyAsClock) {
++    ROCKSDB_GTEST_BYPASS("Needs RocksDB's internal class ShardedCacheBase.");
++    return;
++  }
+   // Prevent excessive allocation (to save time & space)
+   estimated_value_size_ = 100000;
+   // Implementations use different minimum shard sizes
+   size_t min_shard_size = (IsHyperClock() ? 32U * 1024U : 512U) * 1024U;
+ 
+   std::shared_ptr<Cache> cache = NewCache(32U * min_shard_size);
+-  ShardedCacheBase* sc = dynamic_cast<ShardedCacheBase*>(cache.get());
++  ShardedCacheBase* sc = static_cast<ShardedCacheBase*>(cache.get());
+   ASSERT_EQ(5, sc->GetNumShardBits());
+ 
+   cache = NewCache(min_shard_size / 1000U * 999U);
+-  sc = dynamic_cast<ShardedCacheBase*>(cache.get());
++  sc = static_cast<ShardedCacheBase*>(cache.get());
+   ASSERT_EQ(0, sc->GetNumShardBits());
+ 
+   cache = NewCache(3U * 1024U * 1024U * 1024U);
+-  sc = dynamic_cast<ShardedCacheBase*>(cache.get());
++  sc = static_cast<ShardedCacheBase*>(cache.get());
+   // current maximum of 6
+   ASSERT_EQ(6, sc->GetNumShardBits());
+ 
+   if constexpr (sizeof(size_t) > 4) {
+     cache = NewCache(128U * min_shard_size);
+-    sc = dynamic_cast<ShardedCacheBase*>(cache.get());
++    sc = static_cast<ShardedCacheBase*>(cache.get());
+     // current maximum of 6
+     ASSERT_EQ(6, sc->GetNumShardBits());
+   }
+@@ -1042,7 +1047,8 @@
+ INSTANTIATE_TEST_CASE_P(CacheTestInstance, CacheTest,
+                         secondary_cache_test_util::GetTestingCacheTypes());
+ INSTANTIATE_TEST_CASE_P(CacheTestInstance, LRUCacheTest,
+-                        testing::Values(secondary_cache_test_util::kLRU));
++                        testing::Values(secondary_cache_test_util::kLRU,
++                                        secondary_cache_test_util::kBeladyAsLRU));
+ 
+ TEST(MiscBlockCacheTest, UncacheAggressivenessAdvisor) {
+   // Aggressiveness to a sequence of Report() calls (as string of 0s and 1s)
+--- a/test_util/secondary_cache_test_util.h
++++ b/test_util/secondary_cache_test_util.h
+@@ -5,6 +5,7 @@
+ 
+ #pragma once
+ 
++#include "belady_cache.h"
+ #include <gtest/gtest.h>
+ 
+ #include <functional>
+@@ -44,6 +45,10 @@
+   static constexpr auto kLRU = "lru";
+   static constexpr auto kFixedHyperClock = "fixed_hyper_clock";
+   static constexpr auto kAutoHyperClock = "auto_hyper_clock";
++  // belady's cache twice: once with what the tests expect from LRUCache, and
++  // once with what they expect from HyperClockCache.
++  static constexpr auto kBeladyAsLRU = "belady_as_lru";
++  static constexpr auto kBeladyAsClock = "belady_as_clock";
+ 
+   // For options other than capacity
+   size_t estimated_value_size_ = 1;
+@@ -51,7 +56,8 @@
+   virtual const std::string& Type() const = 0;
+ 
+   static bool IsHyperClock(const std::string& type) {
+-    return type == kFixedHyperClock || type == kAutoHyperClock;
++    return type == kFixedHyperClock || type == kAutoHyperClock ||
++           type == kBeladyAsClock;
+   }
+ 
+   bool IsHyperClock() const { return IsHyperClock(Type()); }
+@@ -60,6 +66,19 @@
+       size_t capacity,
+       std::function<void(ShardedCacheOptions&)> modify_opts_fn = {}) {
+     const auto& type = Type();
++    if (type == kBeladyAsLRU || type == kBeladyAsClock) {
++      HyperClockCacheOptions opts{capacity, estimated_value_size_};
++      if (modify_opts_fn) {
++        modify_opts_fn(opts);
++      }
++      belady::BeladyCacheOptions ours;
++      ours.capacity = opts.capacity;
++      ours.estimated_entry_charge = estimated_value_size_;
++      ours.num_shard_bits = opts.num_shard_bits;
++      ours.strict_capacity_limit = opts.strict_capacity_limit;
++      ours.metadata_charge_policy = opts.metadata_charge_policy;
++      return belady::new_belady_cache(ours);
++    }
+     if (type == kLRU) {
+       LRUCacheOptions lru_opts;
+       lru_opts.capacity = capacity;
+@@ -121,10 +140,14 @@
+ constexpr auto kLRU = WithCacheType::kLRU;
+ constexpr auto kFixedHyperClock = WithCacheType::kFixedHyperClock;
+ constexpr auto kAutoHyperClock = WithCacheType::kAutoHyperClock;
++constexpr auto kBeladyAsLRU = WithCacheType::kBeladyAsLRU;
++constexpr auto kBeladyAsClock = WithCacheType::kBeladyAsClock;
+ 
+ inline auto GetTestingCacheTypes() {
+   return testing::Values(std::string(kLRU), std::string(kFixedHyperClock),
+-                         std::string(kAutoHyperClock));
++                         std::string(kAutoHyperClock),
++                         std::string(kBeladyAsLRU),
++                         std::string(kBeladyAsClock));
+ }
+ 
+ }  // namespace secondary_cache_test_util

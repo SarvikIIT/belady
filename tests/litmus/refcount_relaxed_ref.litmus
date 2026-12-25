@@ -1,0 +1,39 @@
+C refcount_relaxed_ref
+
+(* The protocol of src/handle_slot.h. The slot holds entry 1, and P0 replaces it by entry 2 while P1
+   looks for entry 1.
+
+   w is the atomic word: 2 = Visible, 1 = Busy, and each reference adds 4. k is the key. o is the
+   object, and it isn't atomic, as in the code. So herd7 also reports if P0 could write it while P1
+   reads it, which stands for "the object is destroyed while a reader uses it".
+
+   The condition at the end: P1 accepts a reference to entry 1, but reads the object of entry 2, or
+   it accepts entry 2 as entry 1. *)
+
+{ [w] = 2; [k] = 1; [o] = 1; [expected] = 2; }
+
+P0(atomic_int* w, atomic_int* k, int* o, int* expected) {
+  int c = atomic_compare_exchange_strong_explicit(w, expected, 1, memory_order_acquire, memory_order_relaxed);
+  if (c) {
+    atomic_store_explicit(k, 2, memory_order_relaxed);
+    *o = 2;
+    atomic_store_explicit(w, 2, memory_order_release);
+  }
+}
+
+P1(atomic_int* w, atomic_int* k, int* o) {
+  int r = 0;
+  int k1 = atomic_load_explicit(k, memory_order_relaxed);
+  if (k1 == 1) {
+    int before = atomic_fetch_add_explicit(w, 4, memory_order_relaxed);
+    if (before == 2) {
+      int k2 = atomic_load_explicit(k, memory_order_relaxed);
+      if (k2 == 1) {
+        r = *o;
+        atomic_fetch_sub_explicit(w, 4, memory_order_release);
+      }
+    }
+  }
+}
+
+exists (1:r = 2)

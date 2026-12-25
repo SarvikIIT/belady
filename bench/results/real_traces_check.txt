@@ -1,0 +1,6 @@
+meta_cdn: 1000000 requests, capacities [520, 5203, 52039]: identical
+meta_kv: 1000000 requests, capacities [188, 1880, 18804]: identical
+meta_storage: 1000000 requests, capacities [466, 4662, 46621]: identical
+twitter_45: 1000000 requests, capacities [409, 4091, 40918]: identical
+twitter_52: 1000000 requests, capacities [143, 1435, 14354]: identical
+wikipedia: 1000000 requests, capacities [519, 5194, 51946]: identical

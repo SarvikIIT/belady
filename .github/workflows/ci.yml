@@ -1,0 +1,38 @@
+# Builds and tests every preset on x86-64, and runs the stress tests on ARM64.
+#
+# ARM may reorder memory operations where x86 can't, so a wrong fence has a chance to show up there.
+# Only a chance: the proof for the fences is the litmus test, which runs in the x86-64 jobs.
+name: CI
+on: [push, pull_request]
+
+jobs:
+  x86-64:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, tsan, release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build librocksdb-dev herdtools7 python3-numpy
+      - name: Allow ThreadSanitizer to map its memory
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --build --preset ${{ matrix.preset }}
+      - run: ctest --preset ${{ matrix.preset }}
+
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build python3-numpy
+      - run: cmake --preset release
+      - run: cmake --build --preset release
+      - name: Stress tests, repeated because a failure would be a matter of luck
+        run: ctest --preset release -R "Stress|EveryLock|EveryVariant" --repeat until-fail:10

@@ -1,0 +1,19 @@
+C refcount_stray_undone
+
+(* Like refcount_stray.litmus, but the reader takes its +4 back when it finds the slot Busy. If the
+   new entry was published in between, the count ends up below 0: the word is -2. *)
+
+{ [w] = 1; }
+
+P0(atomic_int* w) {
+  atomic_store_explicit(w, 2, memory_order_release);
+}
+
+P1(atomic_int* w) {
+  int before = atomic_fetch_add_explicit(w, 4, memory_order_acquire);
+  if (before == 1) {
+    atomic_fetch_sub_explicit(w, 4, memory_order_release);
+  }
+}
+
+exists (~(w = 2 \/ w = 6 /\ 1:before = 2))

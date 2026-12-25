@@ -1,0 +1,20 @@
+C refcount_stray
+
+(* A reader raises the count too late: the slot is already Busy (1), and P0 is about to publish a new
+   entry with 2 (Visible, no references). The reader has no reference then, and must not take its +4
+   back. In refcount_stray_undone.litmus it does.
+
+   The condition at the end: the word isn't 2 (no references) or 6 (one stray reference that got
+   there after the entry, and which P1 has seen as Visible, so it will release it). *)
+
+{ [w] = 1; }
+
+P0(atomic_int* w) {
+  atomic_store_explicit(w, 2, memory_order_release);
+}
+
+P1(atomic_int* w) {
+  int before = atomic_fetch_add_explicit(w, 4, memory_order_acquire);
+}
+
+exists (~(w = 2 \/ w = 6 /\ 1:before = 2))

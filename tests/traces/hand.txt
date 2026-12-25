@@ -1,0 +1,23 @@
+# A tiny trace that takes every branch of Algorithm 1 at capacity 3.
+# tests/exact_sequence.py checks that it really does (every line of the reference runs).
+# At capacity 3: evict from S when |S| >= 1, M is full at |M| = 3, and G holds 2 keys.
+1   # miss: into S
+1   # hit: freq 1
+1   # hit: freq 2
+1   # hit: freq 3
+1   # hit: freq stays at 3
+2   # miss: into S
+2   # hit
+2   # hit: freq 2
+3   # miss: into S, and the cache is now full
+3   # hit
+3   # hit: freq 2
+4   # miss: S-tails 1, 2, 3 all have freq > 1 and move to M. That fills M, so evictM reinserts
+    #   each of them until one reaches freq 0: it evicts 2. M = [1, 3]
+5   # miss: S-tail 4 has freq 0, so it goes to G
+4   # miss, but 4 is in G: into M. S-tail 5 went to G first, so S is now empty
+6   # miss: S is below 10%, so evict from M: 3 leaves
+7   # miss: 6 goes to G, which is full and forgets 4
+4   # hit: 4 is still in M
+3   # miss: 3 was evicted from M, which G does not record, so it goes into S
+1   # hit: 1 is still in M

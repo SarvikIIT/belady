@@ -1,0 +1,8 @@
+date: 2026-12-25
+cpu: 13th Gen Intel(R) Core(TM) i7-13700HX, nproc 24
+kernel: 6.18.33.2-microsoft-standard-WSL2
+clock source: tsc
+compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0, release preset (-O2 -DNDEBUG)
+rocksdb: 9.11.2, built from source by bench/build_rocksdb.sh
+phases: 1 s untimed, then 1 s timed, after one warm-up pass over 2^23 keys
+repetitions: 5, shuffled with a fixed seed
